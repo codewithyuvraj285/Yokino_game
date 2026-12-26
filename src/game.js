@@ -1,5 +1,5 @@
 // Game rules only (no drawing, no sound). In 2 player mode the host runs this.
-import { heightAt, GOAL, REST } from './world.js';
+import { heightAt, GOAL, REST, WATER } from './world.js';
 
 const ROTATE = 40;           // speed at which the nose can lift
 const APPROACH = 700;        // metres before the landing runway where the descent starts
@@ -10,14 +10,28 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const IDLE = { x: 0, y: 0, fire: false, missile: false, flare: false };
+export const COUNTDOWN = 3;
 const ROLL = .7; // seconds for one barrel roll
 // throttle 0..1 (middle = normal), boost and lowered gear -> speed factor
 const pace = (p) => (p.throttle < .5 ? .6 + .8 * p.throttle : p.throttle + .5) * (p.boosting ? 1.6 : 1) * (p.gear ? .7 : 1);
 
+// height of whatever is under the jet (ground, hills or water)
+function surfaceAt(x, d) {
+  let top = -Infinity;
+  for (const [dx, dz] of [[0, 0], [-1.6, 0], [1.6, 0], [0, 4]]) top = Math.max(top, heightAt(x + dx, d + dz));
+  return { y: Math.max(top, WATER), water: top < WATER };
+}
+const CLEAR = 1.3; // room the jet needs above the surface
+
 // move and bank a jet; the 2 player guest uses this too, to feel instant
 export function steer(p, input, dt) {
-  p.pos[0] = clamp(p.pos[0] + input.x * MOVE_X * dt, -26, 26);
-  p.pos[1] = clamp(p.pos[1] + input.y * MOVE_Y * dt, -9, 15);
+  // momentum: the jet takes a moment to pick up and lose sideways / vertical speed
+  const v = (p.vel ||= [0, 0]), k = 1 - Math.exp(-4 * dt);
+  v[0] += (input.x * MOVE_X - v[0]) * k; v[1] += (input.y * MOVE_Y - v[1]) * k;
+  p.pos[0] = clamp(p.pos[0] + v[0] * dt, -26, 26);
+  p.pos[1] = clamp(p.pos[1] + v[1] * dt, -20, 15);
+  if (Math.abs(p.pos[0]) === 26) v[0] = 0;
+  if (p.pos[1] === 15) v[1] = Math.min(0, v[1]);
   const damp = 1 - Math.exp(-6 * dt);
   p.rot[0] += (input.y * .28 - p.rot[0]) * damp; p.rot[1] += (-input.x * .14 - p.rot[1]) * damp; p.rot[2] += (-input.x * .85 - p.rot[2]) * damp;
 }
@@ -66,7 +80,7 @@ export function createGame(planes, emit) {
 
   function fly(p, input, dt) {
     if (p.down) {
-      if ((p.down -= dt) <= 0) Object.assign(p, { down: 0, health: 60, safe: 3 });
+      if ((p.down -= dt) <= 0) Object.assign(p, { down: 0, health: 60, safe: 3, pos: [p.pos[0], 2, 0], vel: [0, 0] });
       return;
     }
     p.safe = Math.max(0, p.safe - dt);
@@ -80,6 +94,8 @@ export function createGame(planes, emit) {
     if (input.roll && g.phase === 'flight' && g.time - p.rollAt > 1.6) { p.rollAt = g.time; p.rollDir = Math.sign(input.roll); p.safe = Math.max(p.safe, ROLL); emit('flare', { p: p.index }); }
     p.roll = Math.max(0, 1 - (g.time - p.rollAt) / ROLL);
     if (p.roll) p.pos[0] = clamp(p.pos[0] + p.rollDir * 26 * dt, -26, 26);
+
+    collide(p);
 
     // lock on the closest enemy in front and near the nose
     let best = null, score = Infinity;
@@ -110,13 +126,29 @@ export function createGame(planes, emit) {
     if (p.ammo < 300 && g.time - p.gunAt > 1) p.ammo = Math.min(300, p.ammo + 2);
   }
 
+  // hitting water or ground: damage and bounce back up, never pass through
+  function collide(p) {
+    p.low = false;
+    if (g.phase === 'takeoff' || p.landed) return;
+    const s = surfaceAt(p.pos[0], g.travelled), floor = s.y + CLEAR;
+    if (g.phase !== 'flight') { if (Math.max(0, TOUCHDOWN - g.travelled) > 140) p.pos[1] = Math.max(p.pos[1], floor); return; }
+    p.low = p.pos[1] < floor + 2.5;
+    if (p.pos[1] >= floor) return;
+    p.pos[1] = floor; p.vel = [p.vel[0], 13];
+    if (s.water) emit('splash', { p: p.index, pos: [p.pos[0], s.y, 0] });
+    if (p.safe > 0) return; // short protection after a hit, then it counts again
+    hurt(p, s.water ? 15 : 25);
+    p.safe = .9;
+  }
+
   function takeoff(p, input, x, y, dt) {
     const onGround = y <= REST + .05;
     // pull up once fast enough; near the end of the runway the jet lifts by itself
-    const climb = g.speed >= ROTATE && (input.y > .15 || g.travelled > 240 || !onGround);
+    const climb = g.speed >= ROTATE && (input.y > .15 || g.travelled > 300 || !onGround);
     p.pos[0] = onGround ? clamp(x + input.x * 8 * dt, -8, 8) : p.pos[0];
     p.pos[1] = climb ? y + Math.max(.55, input.y) * MOVE_Y * .8 * dt : REST;
     p.rot[0] = climb ? .24 : 0;
+    p.vel = [0, 0];
     if (!climb) p.rot[1] = p.rot[2] = 0;
   }
 
@@ -141,6 +173,7 @@ export function createGame(planes, emit) {
   // how fast the jets move forward in this phase
   function airspeed(flying, dt) {
     const wanted = SPEED * (flying.reduce((sum, p) => sum + pace(p), 0) / (flying.length || 1));
+    if (g.phase === 'takeoff' && g.time < COUNTDOWN) return 0; // hold on the runway
     if (g.phase === 'takeoff') return Math.min(Math.max(wanted, 48), g.speed + 13 * dt); // gear or low throttle must not strand the jet
     if (g.phase === 'approach') return Math.min(wanted, 40 + Math.max(0, TOUCHDOWN - g.travelled) * .1);
     if (g.phase === 'rollout') return Math.max(0, Math.min(g.speed, 40) - 12 * dt);
@@ -236,7 +269,7 @@ export function createGame(planes, emit) {
   g.snapshot = () => ({
     players: g.players.map((p) => ({
       index: p.index, plane: p.plane, pos: r(p.pos), rot: r(p.rot), health: p.health, ammo: p.ammo, rockets: p.rockets, flares: p.flares,
-      target: p.target, down: p.down, energy: p.energy, boosting: p.boosting, gear: p.gear, roll: p.roll, rollDir: p.rollDir, warn: g.missiles.some((m) => m.hostile && m.target === p),
+      target: p.target, down: p.down, energy: p.energy, boosting: p.boosting, gear: p.gear, low: p.low, roll: p.roll, rollDir: p.rollDir, warn: g.missiles.some((m) => m.hostile && m.target === p),
     })),
     enemies: g.enemies.map((e) => ({ id: e.id, pos: r(e.pos), vel: r(e.vel), rot: r(e.rot) })),
     missiles: g.missiles.map((m) => ({ pos: r(m.pos), vel: r(m.vel), rot: r(m.rot), hostile: m.hostile })),

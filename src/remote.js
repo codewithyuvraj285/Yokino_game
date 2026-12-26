@@ -83,7 +83,7 @@ function onGame(d) {
   $('#armor').setAttribute('width', 2.3 * (live ? d.health : 100));
   $('#armor').setAttribute('fill', !live || d.health > 35 ? '#35ff8a' : '#ff4b3a');
   $('#boostText').textContent = live ? Math.round(d.energy * 100) + '%' : '';
-  $('#state').textContent = d.warn ? '⚠ MISSILE! SHIELD DABAO' : d.mode === 'playing' && d.tip ? d.tip : d.mode === 'menu' ? '▼ DABAO — START' : d.mode === 'paused' ? 'PAUSED' : d.mode === 'over' ? '▼ DABAO — RETRY' : '';
+  $('#state').textContent = d.warn ? '⚠ MISSILE! SHIELD DABAO' : d.mode === 'playing' && d.tip ? d.tip : d.mode === 'menu' ? 'JOYSTICK: CHUNO · FIRE: OK · MISSILE: BACK' : d.mode === 'paused' ? 'PAUSED · FIRE: OK' : d.mode === 'over' ? 'JOYSTICK: CHUNO · FIRE: OK' : '';
   document.body.classList.toggle('danger', !!d.warn);
   teamText();
 }

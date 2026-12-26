@@ -22,6 +22,10 @@ export function createFx() {
     for (let i = 0; i < n(300); i++) add(pos, spread(30 * Math.sqrt(big)).map((v) => v * Math.random()), rnd(.05, .12), -.02, rnd(.6, 2.2), [1, rnd(.45, .8), .2], true, 1, 22, .5, 4, .06);
     for (let i = 0; i < n(60); i++) add(near(.5), spread(18), rnd(.1, .24), 0, rnd(1, 2.6), [.03, .028, .026], false, 1, 24, .25, 2, .012);
   };
+  fx.splash = (pos) => {
+    for (let i = 0; i < 220; i++) add([pos[0] + rnd(-1.5, 1.5), pos[1], pos[2] + rnd(-2, 2)], [rnd(-7, 7), rnd(4, 17), rnd(0, 16)], rnd(.12, .4), .1, rnd(.6, 1.4), [.75, .86, .92], false, .85, 24, .4, 3, .02);
+    for (let i = 0; i < 30; i++) add([pos[0] + rnd(-2, 2), pos[1] + rnd(0, 1), pos[2] + rnd(-2, 2)], [rnd(-3, 3), rnd(1, 6), rnd(4, 14)], rnd(.8, 1.8), 2.5, rnd(.8, 1.5), [.8, .88, .93], false, .4, 6, 1.2, 4);
+  };
   // continuous trails for whatever is in the air right now
   fx.trails = (s) => {
     for (const p of s.players) {

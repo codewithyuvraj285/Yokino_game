@@ -10,25 +10,38 @@
 <body>
 <canvas id="game-canvas"></canvas>
 
+<section id="loading" aria-live="polite">
+  <h1 class="brand">JET<span>STRIKE</span></h1>
+  <div class="loading-track"><i id="loading-bar"></i></div>
+  <p><span id="loading-status">Loading</span> · <b id="loading-percent">1%</b></p>
+</section>
+
 <section id="home" class="page active">
-  <div class="menu">
+  <div class="start">
     <h1 class="brand">JET<span>STRIKE</span></h1>
     <p class="muted">Pahadon aur registan ke upar sky fight</p>
-    <button class="mode" id="solo-btn"><b>SINGLE PLAYER</b><small>Akele dushman jets se lado</small></button>
-    <button class="mode two" id="duo-btn"><b>2 PLAYER</b><small>Dost ke saath team, alag phone / PC par</small></button>
-    <button class="btn" id="plane-btn">✈ PLANE: VAJRA (stealth)</button>
-    <button class="btn" id="gfx-btn">GRAPHICS: HIGH</button>
-    <button class="btn" id="remote-btn">📱 PHONE REMOTE</button>
-    <div id="remote-box" hidden>
-      <p class="muted">Phone ke camera se QR scan karo</p>
-      <canvas id="remote-qr"></canvas>
-      <a id="remote-link" target="_blank" rel="noopener"></a>
-      <p class="muted">CODE: <b id="remote-code"></b></p>
-      <button class="btn" id="copy-remote">COPY LINK</button>
+    <div class="actions">
+      <button class="primary-btn" id="solo-btn">Single player</button>
+      <button class="secondary-btn" id="remote-btn">Connect phone</button>
+      <button class="secondary-btn" id="duo-btn">2 Players</button>
+    </div>
+    <div class="actions small">
+      <button class="secondary-btn" id="plane-btn">✈ PLANE: VAJRA (stealth)</button>
+      <button class="secondary-btn" id="gfx-btn">GRAPHICS: HIGH</button>
     </div>
     <p class="net" id="remote-status">REMOTE OFF</p>
     <p class="net" id="notice"></p>
   </div>
+</section>
+
+<section id="pair-panel" hidden>
+  <button class="close-btn" id="close-pair" aria-label="Close">×</button>
+  <h2>Connect phone</h2>
+  <canvas id="remote-qr" width="200" height="200"></canvas>
+  <p id="pair-message">QR ban raha hai…</p>
+  <p>CODE: <b id="remote-code"></b></p>
+  <a id="remote-link" target="_blank" rel="noopener"></a>
+  <button class="secondary-btn" id="copy-remote">Copy link</button>
 </section>
 
 <section id="lobby" class="page">
@@ -70,7 +83,7 @@
   <div class="overlay" id="pause-overlay"><div class="panel"><h2>PAUSED</h2><button class="btn primary" id="resume-btn">RESUME</button><button class="btn" id="menu-btn">MENU</button></div></div>
   <div class="overlay" id="result"><div class="panel"><h2 id="result-title"></h2><p class="muted" id="result-copy"></p><button class="btn primary" id="result-retry">RETRY</button><button class="btn" id="result-menu">MENU</button></div></div>
 </section>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

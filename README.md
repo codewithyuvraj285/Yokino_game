@@ -16,7 +16,13 @@ Single player, 2 player (co-op) aur phone remote. Koi build step nahi: files jai
 - **Landing:** aakhri 700 m mein dushman hat jaate hain. **Gear down** (G / wheel button) karo, jet runway par utar kar rukega. Bina gear ke utre to crash.
 
 ## Phone remote
-Menu mein PHONE REMOTE dabao aur QR scan karo.
+Single player ke liye game load hote hi QR dikhta hai (ya menu mein **Connect phone**). Scan karo.
+
+- Menu: joystick se option chuno, **FIRE** = OK, **MISSILE** = back
+- **▼** button: game start / pause
+
+## Physics
+Paani ya pahad se takkar par armor ghatta hai aur jet upar uchhalta hai. `PULL UP!` dikhe to upar udo.
 
 ## 2 player
 Dono ye hi link kholein. Ek CREATE ROOM kare, doosra code daal kar JOIN kare, phir host LAUNCH dabaye.

@@ -1,7 +1,7 @@
 import Peer from './peer.js';
 import { QRCode, Level } from './vendor/qrcode.js';
 import { createRenderer } from './render.js';
-import { createGame, steer, SPEED } from './game.js';
+import { createGame, steer, SPEED, COUNTDOWN } from './game.js';
 import { createFx } from './fx.js';
 import { GOAL, REST } from './world.js';
 import { play, unlockAudio, startEngine, engineLoad, stopEngine } from './audio.js';
@@ -123,12 +123,20 @@ function drawQR(text) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * k, (y + 4) * k, k, k);
 }
-$('#remote-btn').onclick = () => {
-  unlockAudio();
-  if (location.protocol === 'file:') { $('#notice').textContent = 'Phone remote ke liye ye file online (jaise GitHub Pages) par daalo, phir wahan se kholo.'; return; }
-  $('#remote-box').hidden = !$('#remote-box').hidden;
-  if (remotePeer && !remotePeer.destroyed) return;
-  const code = makeCode();
+const pairing = () => !$('#pair-panel').hidden;
+const closePair = () => { $('#pair-panel').hidden = true; };
+function openPair() {
+  if (location.protocol === 'file:') { $('#notice').textContent = 'Phone remote ke liye game ko online (GitHub Pages) se kholo.'; return; }
+  $('#pair-panel').hidden = false;
+  startRemote();
+}
+function startRemote() {
+  if (location.protocol === 'file:' || (remotePeer && !remotePeer.destroyed)) return;
+  // same code after a page refresh, so a paired phone reconnects by itself
+  let code;
+  try { code = sessionStorage.getItem('jetstrike-rc'); } catch { /* storage blocked */ }
+  code ||= makeCode();
+  try { sessionStorage.setItem('jetstrike-rc', code); } catch { /* storage blocked */ }
   const url = new URL('remote.html#' + code, location.href).href;
   remoteStatus('REMOTE: CREATING…');
   const p = remotePeer = new Peer('jetstrike-rc-' + code);
@@ -137,10 +145,11 @@ $('#remote-btn').onclick = () => {
     $('#remote-link').textContent = $('#remote-link').href = url;
     drawQR(url);
     remoteStatus('REMOTE: WAITING FOR PHONE');
+    $('#pair-message').textContent = 'Phone ke camera se QR scan karo';
   });
   p.on('connection', (c) => {
     remoteConn?.close(); remoteConn = c;
-    c.on('open', () => remoteStatus('PHONE REMOTE ✓'));
+    c.on('open', () => { remoteStatus('PHONE REMOTE ✓'); closePair(); });
     c.on('data', (d) => {
       if (remoteConn !== c) return;
       if (d.type === 'ctl') Object.assign(phone, clean(d), { at: performance.now() });
@@ -150,14 +159,20 @@ $('#remote-btn').onclick = () => {
       else if (d.type === 'duo') { if (mode === 'menu' && role === 'solo') $('#duo-btn').click(); }
       else if (d.type === 'start') {
         if (role === 'guest') return;
+        closePair();
         if (mode === 'over') begin(role);
         else if (mode === 'menu') { if (role === 'host' && friend) begin('host'); else if (role === 'solo') begin('solo'); }
       }
     });
     c.on('close', () => { if (remoteConn === c) remoteStatus('REMOTE: PHONE DISCONNECTED'); });
   });
-  p.on('error', (e) => { remoteStatus('REMOTE ERROR: ' + e.type); p.destroy(); });
+  p.on('error', (e) => {
+    remoteStatus('REMOTE ERROR: ' + e.type); $('#pair-message').textContent = 'QR nahi bana (' + e.type + '). × dabakar PHONE REMOTE phir dabao.'; p.destroy();
+    if (e.type === 'unavailable-id') { try { sessionStorage.removeItem('jetstrike-rc'); } catch { /* storage blocked */ } }
+  });
 };
+$('#remote-btn').onclick = () => { unlockAudio(); openPair(); };
+$('#close-pair').onclick = closePair;
 $('#copy-remote').onclick = () => navigator.clipboard?.writeText($('#remote-link').href);
 const buzz = (ms) => { send(remoteConn, { type: 'buzz', ms }); navigator.vibrate?.(ms); };
 
@@ -183,7 +198,10 @@ function begin(as) {
 // sound, shake and vibration for one game event
 function react(name, data) {
   const own = data.p === me;
-  if (name === 'explode') {
+  if (name === 'splash') {
+    fx.splash(data.pos);
+    if (own) { play('explode'); fx.shake = .8; buzz(200); }
+  } else if (name === 'explode') {
     fx.explode(data.pos, data.big);
     if (!data.quiet) play('explode');
     if (data.kill) { fx.shake = Math.max(fx.shake, .45); buzz(90); }
@@ -231,6 +249,30 @@ function controls() {
   };
 }
 
+// phone joystick moves the highlight in any menu, FIRE = OK, MISSILE = back
+let focus = 0, menuBox = null, navAt = 0, fireWas = true, backWas = true;
+function remoteMenu(now) {
+  const live = now - phone.at < 500;
+  const box = mode === 'playing' || !live ? null : pairing() ? $('#pair-panel') : document.querySelector('.overlay.show') || document.querySelector('.page.active');
+  const list = box ? [...box.querySelectorAll('button')].filter((b) => b.getClientRects().length) : [];
+  if (box !== menuBox) { menuBox = box; focus = 0; fireWas = backWas = true; }
+  const step = phone.x > .5 || phone.y < -.5 ? 1 : phone.x < -.5 || phone.y > .5 ? -1 : 0;
+  if (!step) navAt = 0;
+  else if (list.length && now - navAt > 320) { navAt = now; focus = (focus + step + list.length) % list.length; }
+  focus = Math.min(focus, Math.max(0, list.length - 1));
+  document.querySelectorAll('.remote-focus').forEach((b) => { if (b !== list[focus]) b.classList.remove('remote-focus'); });
+  list[focus]?.classList.add('remote-focus');
+  const fire = phone.fire, back = phone.missile;
+  if (list.length && fire && !fireWas) list[focus].click();
+  else if (list.length && back && !backWas) {
+    if (pairing()) closePair();
+    else if (mode === 'paused') togglePause();
+    else if (mode === 'over') quit();
+    else if ($('#lobby').classList.contains('active')) $('#back-home').click();
+  }
+  fireWas = fire; backWas = back;
+}
+
 // state to draw: the live game, or on the guest the latest host snapshot moved forward
 function view(input, dt) {
   if (role !== 'guest') return { ...game.snapshot() };
@@ -249,6 +291,8 @@ function view(input, dt) {
 }
 
 const narrow = () => innerWidth < innerHeight;
+addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
 function drawMenu(now) {
   const t = now / 1000, both = $('#lobby').classList.contains('active');
   const jets = both ? [['vajra', -5], ['delta', 5]] : [[plane, narrow() ? 0 : -4.6]];
@@ -263,6 +307,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.max(0, Math.min((now - last) / 1000, .05)); last = now;
   phoneHud(now);
+  remoteMenu(now);
   if (mode === 'menu') { drawMenu(now); return; }
   frames++; spent += dt;
   if (frames === 90) { if (spent / frames > 1 / 34) renderer.slowDown(); frames = spent = 0; }
@@ -331,6 +376,8 @@ function paint(state, now) {
 // what to do during takeoff and landing
 function hint(state, p) {
   if (state.over || p.down) return '';
+  if (state.phase === 'takeoff' && state.time < COUNTDOWN) return 'RUNWAY — ready… ' + Math.ceil(COUNTDOWN - state.time);
+  if (p.low) return '⚠ PULL UP!';
   if (state.phase === 'takeoff') return p.pos[1] > REST + .05 ? 'TAKEOFF ✓' : state.speed < 40 ? 'TAKEOFF — speed ban rahi hai…' : 'UP dabao — udo!';
   if (state.phase === 'approach') return p.gear ? 'GEAR DOWN ✓ — runway par utro' : '⚠ LANDING: GEAR DOWN karo!';
   return state.phase === 'rollout' ? 'BRAKING…' : '';
@@ -376,5 +423,36 @@ $('#gfx-btn').onclick = () => {
   try { localStorage.setItem('jetstrike-gfx', preset); } catch { /* storage blocked */ }
 };
 gfxLabel();
-try { renderer = createRenderer($('#game-canvas'), preset); requestAnimationFrame(loop); }
-catch (e) { $('#notice').textContent = 'GRAPHICS ERROR: ' + e.message; }
+// ---------- loading: the menu opens only when everything is ready ----------
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+let shown = 1;
+async function progress(target, label) {
+  $('#loading-status').textContent = label;
+  while (shown < target) {
+    shown++;
+    $('#loading-percent').textContent = shown + '%';
+    $('#loading-bar').style.width = shown + '%';
+    await wait(14);
+  }
+  await wait(30); // let the screen paint before the next heavy step
+}
+async function boot() {
+  try {
+    await progress(20, 'Engine start');
+    renderer = createRenderer($('#game-canvas'), preset);
+    await progress(55, 'Duniya ban rahi hai');
+    renderer.resetTerrain(0);
+    await progress(75, 'Jets tayyar');
+    drawMenu(performance.now()); // first frame: uploads everything to the GPU
+    await progress(90, 'Phone remote');
+    startRemote();
+    for (let i = 0; i < 40 && remotePeer && !remotePeer.open && !remotePeer.destroyed; i++) await wait(100);
+    await progress(100, 'Ready');
+    await wait(250);
+    last = performance.now();
+    requestAnimationFrame(loop);
+    $('#loading').hidden = true;
+    if (!matchMedia('(pointer:coarse)').matches && !remoteConn) openPair(); // single player: QR straight away
+  } catch (e) { $('#loading-status').textContent = 'GRAPHICS ERROR: ' + e.message; }
+}
+boot();
