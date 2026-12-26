@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<meta name="theme-color" content="#07111f"/>
+<title>JETSTRIKE — Air Combat</title>
+<link rel="stylesheet" href="src/style.css"/>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<section id="home" class="page active">
+  <div class="menu">
+    <h1 class="brand">JET<span>STRIKE</span></h1>
+    <p class="muted">Pahadon aur registan ke upar sky fight</p>
+    <button class="mode" id="solo-btn"><b>SINGLE PLAYER</b><small>Akele dushman jets se lado</small></button>
+    <button class="mode two" id="duo-btn"><b>2 PLAYER</b><small>Dost ke saath team, alag phone / PC par</small></button>
+    <button class="btn" id="plane-btn">✈ PLANE: VAJRA (stealth)</button>
+    <button class="btn" id="gfx-btn">GRAPHICS: HIGH</button>
+    <button class="btn" id="remote-btn">📱 PHONE REMOTE</button>
+    <div id="remote-box" hidden>
+      <p class="muted">Phone ke camera se QR scan karo</p>
+      <canvas id="remote-qr"></canvas>
+      <a id="remote-link" target="_blank" rel="noopener"></a>
+      <p class="muted">CODE: <b id="remote-code"></b></p>
+      <button class="btn" id="copy-remote">COPY LINK</button>
+    </div>
+    <p class="net" id="remote-status">REMOTE OFF</p>
+    <p class="net" id="notice"></p>
+  </div>
+</section>
+
+<section id="lobby" class="page">
+  <div class="menu">
+    <h2>2 PLAYER</h2>
+    <p class="muted" id="lobby-message"></p>
+    <button class="mode" id="create-room"><b>CREATE ROOM</b><small>Main host banunga</small></button>
+    <div class="row"><input id="room-code" readonly aria-label="Your room code"/><button class="btn" id="copy-code">COPY</button></div>
+    <div class="row"><input id="join-code" maxlength="5" placeholder="CODE" aria-label="Room code to join"/><button class="btn" id="join-room">JOIN</button></div>
+    <button class="btn primary" id="launch-btn" hidden>LAUNCH</button>
+    <button class="btn" id="back-home">BACK</button>
+  </div>
+</section>
+
+<section id="game" class="page">
+  <div id="flash"></div>
+  <div id="aim" class="marker"></div>
+  <div id="lock" class="marker" hidden><span>LOCK</span></div>
+  <div id="tag" class="marker" hidden><span>WINGMAN</span></div>
+  <div id="down" hidden></div>
+  <div id="objective" hidden></div>
+  <div id="warning" hidden>⚠ MISSILE! DODGE / FLARE</div>
+  <div class="hud">
+    <div class="hud-top">
+      <div class="card"><div class="label">ARMOR</div><div class="bar"><i id="health-fill"></i></div><div class="label" id="net-status"></div><div id="friend-card" hidden><div class="label">WINGMAN</div><div class="bar"><i id="friend-fill"></i></div></div><div class="label" id="remote-mini"></div></div>
+      <div class="card"><div class="label">SCORE</div><div class="value" id="score">0</div></div>
+      <button class="card pause" id="pause-btn">❚❚</button>
+    </div>
+    <div class="hud-bottom">
+      <div class="card"><div class="label">GUN · MISSILE · FLARE</div><div class="value"><span id="ammo"></span> · <span id="missiles"></span> · <span id="flares"></span></div></div>
+      <div class="card"><div class="label">RUNWAY <span id="distance"></span></div><div class="bar"><i id="progress"></i></div><div class="label">ALT <span id="altitude"></span></div></div>
+    </div>
+  </div>
+  <div class="touch left">
+    <button data-key="ArrowUp" class="u">▲</button><button data-key="ArrowLeft" class="l">◀</button>
+    <button data-key="ArrowRight" class="r">▶</button><button data-key="ArrowDown" class="d">▼</button>
+  </div>
+  <div class="touch right"><button data-key="KeyF">FLARE</button><button data-key="KeyM">🚀</button><button data-key="Space">FIRE</button></div>
+  <div class="overlay" id="pause-overlay"><div class="panel"><h2>PAUSED</h2><button class="btn primary" id="resume-btn">RESUME</button><button class="btn" id="menu-btn">MENU</button></div></div>
+  <div class="overlay" id="result"><div class="panel"><h2 id="result-title"></h2><p class="muted" id="result-copy"></p><button class="btn primary" id="result-retry">RETRY</button><button class="btn" id="result-menu">MENU</button></div></div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
