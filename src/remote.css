@@ -22,3 +22,8 @@ body.rc.danger #pad{filter:drop-shadow(0 0 14px #ff2a1a)}
 [hidden]{display:none!important}
 body.rc{overflow:hidden;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
 #panel input#code{user-select:text;-webkit-user-select:text}
+#b-lock{cursor:pointer}
+#b-lock rect{fill:#06142c;stroke:#2ec8ff;stroke-width:4}
+#b-lock.on rect{fill:#4a3600;stroke:#ffd23d}
+#lockText{pointer-events:none}
+#panel button:disabled{opacity:.4}

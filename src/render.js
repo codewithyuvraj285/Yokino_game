@@ -5,7 +5,7 @@
 //   → resolve → half-res volumes (clouds, vapour) → particles → god rays, lens, tonemap
 import { program, mesh, draw, model, camera, texture, target, bind, attributes } from './gl.js';
 import { jetMesh, deltaMesh, vajraMesh, missileMesh, gearMesh, AIRFRAMES } from './models.js';
-import { fillChunk, gridIndices, GROUND, WATER, GOAL, LOOP, RUNWAY_MID, RUNWAY_HALF, CHUNK, COUNT, NX, NZ, zones } from './world.js';
+import { fillChunk, chunkSteps, columnIndices, visibleColumns, GROUND, WATER, GOAL, LOOP, RUNWAY_MID, RUNWAY_HALF, CHUNK, COUNT, NX, NZ, zones } from './world.js';
 import { propMeshes, populate } from './scatter.js';
 import { fullscreen } from './gfx/common.js';
 import { SKY_VS, SKY_FS, LAND_VS, LAND_FS, OBJ_VS, OBJ_FS, INST_VS } from './gfx/scene.js';
@@ -43,7 +43,7 @@ export function createRenderer(canvas, preset = 'high') {
   const props = propMeshes(gl);
 
   // ---------- streamed world chunks ----------
-  const idx = gridIndices(), scratch = new Float32Array((NX + 1) * (NZ + 1) * 6);
+  const idx = columnIndices(), scratch = new Float32Array((NX + 1) * (NZ + 1) * 6);
   let chunks = [];
   function makeBatch(prop) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -52,16 +52,30 @@ export function createRenderer(canvas, preset = 'high') {
     gl.bindVertexArray(null);
     return { vao, buf, n: 0, verts: prop.count };
   }
-  function load(c, d) {
+  function load(c, d, data = fillChunk(scratch, d)) {
     c.d = d;
-    gl.bindBuffer(gl.ARRAY_BUFFER, c.m.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fillChunk(scratch, d));
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.m.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     const placed = populate(d);
     for (const [name, data] of Object.entries(placed)) {
       const b = c.batches[name];
       gl.bindBuffer(gl.ARRAY_BUFFER, b.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); b.n = data.length / 8;
     }
   }
+  // the next chunk is prepared a little every frame, before it is needed
+  const ahead = new Float32Array(scratch.length);
+  let job = null;
+  function stream(travelled) {
+    let oldest = chunks[0];
+    for (const c of chunks) if (c.d < oldest.d) oldest = c;
+    const passed = travelled - oldest.d;
+    if (!job && passed > CHUNK * .4) job = { c: oldest, d: oldest.d + CHUNK * COUNT, steps: chunkSteps(ahead, oldest.d + CHUNK * COUNT), done: false };
+    if (!job) return;
+    const due = passed > CHUNK * 1.5;
+    for (let n = 0; !job.done && (due || n < 2); n++) job.done = !!job.steps.next().done;
+    if (due) { load(job.c, job.d, ahead); job = null; }
+  }
   function buildWorld(travelled) {
+    job = null;
     const first = (Math.floor(travelled / CHUNK) - 1) * CHUNK;
     if (!chunks.length) chunks = Array.from({ length: COUNT }, () => ({
       m: mesh(gl, scratch, [3, 3], idx, gl.DYNAMIC_DRAW), d: 0,
@@ -133,7 +147,7 @@ export function createRenderer(canvas, preset = 'high') {
       // stream chunks forward; rebuild if the view jumped (menu after a mission, new game)
       const behind = chunks.length ? scene.travelled - Math.min(...chunks.map((c) => c.d)) : -1;
       if (behind < 0 || behind > CHUNK * 3) resetTerrain(scene.travelled);
-      for (const c of chunks) if (scene.travelled - c.d > CHUNK * 1.5) load(c, c.d + CHUNK * COUNT);
+      stream(scene.travelled);
 
       // ---------- opaque ----------
       bind(gl, T.msaa); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS);
@@ -141,7 +155,11 @@ export function createRenderer(canvas, preset = 'high') {
       common(land); gl.uniformMatrix4fv(land.u('uVP'), false, cam.vp); gl.uniform1f(land.u('uGround'), GROUND);
       for (const c of chunks) {
         gl.uniform1f(land.u('uZ'), scene.travelled - c.d); gl.uniform1f(land.u('uD'), ((c.d % LOOP) + LOOP) % LOOP);
-        draw(gl, c.m);
+        // only the strip of land the camera can see
+        const depth = scene.eye[2] - (scene.travelled - c.d - CHUNK);
+        if (depth <= 0) continue;
+        const [first, columns] = visibleColumns(depth * cam.tan * cam.aspect * 1.2 + Math.abs(scene.eye[0]) + 25);
+        gl.bindVertexArray(c.m.vao); gl.drawElements(gl.TRIANGLES, columns * NZ * 6, gl.UNSIGNED_INT, first * NZ * 24);
       }
       common(obj); gl.uniformMatrix4fv(obj.u('uVP'), false, cam.vp); gl.uniform1f(obj.u('uTime'), scene.time);
       const jets = [];

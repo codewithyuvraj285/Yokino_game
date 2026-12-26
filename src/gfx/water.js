@@ -156,8 +156,9 @@ void main(){
   vec2 s=texture(uSlope,vQ/${PATCH}.0).xy*max(vAmp,.12) + texture(uSlope,rot*vQ/23.+uTime*.011).xy*rot*.22*(.22+vAmp*.78);
   vec3 n=normalize(vec3(-s.x,1.,-s.y));
   float nv=max(dot(n,v),.02);
-  float F=.02+.98*pow(1.-nv,5.);
-  vec3 refl=reflection(vW,reflect(-v,n),0.);
+  // calm, matte water: a soft sky tint only, no sun mirror or glitter
+  float F=min(.02+.98*pow(1.-nv,5.),.3);
+  vec3 refl=vec3(.10,.19,.27);
   // refraction with depth-dependent absorption
   float surface=dot(vW-uEye,uF);
   vec2 ruv=uv+n.xz*.025*clamp(20./dist,0.,1.);
@@ -167,11 +168,7 @@ void main(){
   vec3 trans=exp(-thick*vec3(.75,.24,.17));
   vec3 deep=vec3(.006,.045,.062)+vec3(.02,.10,.09)*max(dot(n,SUN),0.)*.6;
   vec3 body=textureLod(uColor,ruv,0.).rgb*trans+deep*(1.-trans);
-  body+=vec3(.03,.22,.17)*pow(max(dot(-v,SUN),0.),3.)*max(vW.y+15.1,0.)*vAmp*.8;
   vec3 c=mix(body,refl,F);
-  // sun glitter
-  vec3 h=normalize(v+SUN); float a=.05+smoothstep(20.,500.,dist)*.12, a2=a*a, dd=pow(max(dot(n,h),0.),2.)*(a2-1.)+1.;
-  c+=SUNCOL*min(a2/(3.14159*dd*dd),30.)*(.02+.98*pow(1.-max(dot(v,h),0.),5.))*.22*cloudShadow(vW.xz);
   // whitecaps and shoreline foam
   float cap=texture(uFoam,vQ/${PATCH}.0).a*smoothstep(.45,1.,vAmp);
   float shore=(1.-smoothstep(0.,1.2,below-surface))*(.1+.9*vAmp);
@@ -197,9 +194,7 @@ void main(){
   float puddle=smoothstep(.52,.64,fbm(vec2(x*.19,z*.09)+4.));
   vec3 v=normalize(uEye-vW);
   vec3 n=normalize(vec3((noise(vec2(x,z)*3.)-.5)*.12*(1.-puddle),1.,(noise(vec2(z,x)*3.)-.5)*.12*(1.-puddle)));
-  vec3 col=pbr(n,v,c*(1.-.5*puddle),0.,mix(.75,.1,puddle),cloudShadow(vW.xz),1.);
-  float F=.03+.97*pow(1.-max(dot(n,v),0.),5.);
-  col=mix(col,reflection(vW,reflect(-v,n),0.),puddle*clamp(F*2.2+.12,0.,1.));
+  vec3 col=pbr(n,v,c*(1.-.5*puddle),0.,mix(.85,.65,puddle),cloudShadow(vW.xz),1.);
   // edge lights
   float lamp=smoothstep(.45,.15,length(vec2(abs(x)-10.7,mod(z,10.)-5.)));
   col+=vec3(1.,.6,.15)*lamp*6.;

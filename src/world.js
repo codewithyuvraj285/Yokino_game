@@ -75,8 +75,18 @@ const XS = Array.from({ length: NX + 3 }, (_, i) => columnX(i - 1));
 // fill interleaved [position, normal] grid for the chunk that starts at distance d0.
 // Returns the height grid too, so props can be placed without re-evaluating noise.
 export function fillChunk(out, d0) {
+  const steps = chunkSteps(out, d0);
+  let s = steps.next();
+  while (!s.done) s = steps.next();
+  return s.value;
+}
+// the same work in small slices, so a new chunk can be built over several frames
+export function* chunkSteps(out, d0) {
   const dz = CHUNK / NZ, W = NX + 3, h = new Float32Array(W * (NZ + 3));
-  for (let j = 0; j < NZ + 3; j++) for (let i = 0; i < W; i++) h[j * W + i] = heightAt(XS[i], d0 + (j - 1) * dz);
+  for (let j = 0; j < NZ + 3; j++) {
+    for (let i = 0; i < W; i++) h[j * W + i] = heightAt(XS[i], d0 + (j - 1) * dz);
+    if (j % 3 === 2) yield;
+  }
   let k = 0;
   for (let j = 1; j <= NZ + 1; j++) for (let i = 1; i <= NX + 1; i++) {
     const c = j * W + i;
@@ -84,6 +94,22 @@ export function fillChunk(out, d0) {
     out[k++] = XS[i]; out[k++] = h[c]; out[k++] = -(j - 1) * dz; out[k++] = nx / l; out[k++] = 1 / l; out[k++] = nz / l;
   }
   return out;
+}
+// terrain indices stored column by column, so a range of columns is one draw call
+export function columnIndices(nx = NX, nz = NZ) {
+  const idx = new Uint32Array(nx * nz * 6); let k = 0;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const a = j * (nx + 1) + i, b = a + nx + 1;
+    idx.set([a, a + 1, b, a + 1, b + 1, b], k); k += 6;
+  }
+  return idx;
+}
+// which columns fall inside -half..half metres: [first, count]
+export function visibleColumns(half) {
+  let a = 0, b = NX;
+  while (a < NX && XS[a + 2] < -half) a++;
+  while (b > a && XS[b] > half) b--;
+  return [a, b - a];
 }
 export function gridIndices(nx = NX, nz = NZ) {
   const idx = new Uint32Array(nx * nz * 6); let k = 0;

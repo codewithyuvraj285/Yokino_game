@@ -4,6 +4,8 @@ const BG = 'src/assets/remote-bg.jpg', BALL = 'src/assets/stick.png', KNOB = 'sr
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 const input = { x: 0, y: 0, fire: false, missile: false, flare: false, boost: false, gear: false, roll: 0, throttle: .5 };
 let peer, conn, retry, auto = false, tilt = false, zero = null, sense = 1, hud = null, blips = [];
+let locked = false;
+try { locked = localStorage.getItem('jetstrike-lock') === '1'; } catch { /* storage blocked */ }
 let code = location.hash.slice(1).toUpperCase();
 
 const oct = (x, y, w, h, c = 30) => `M${x + c} ${y}h${w - 2 * c}l${c} ${c}v${h - 2 * c}l${-c} ${c}h${2 * c - w}l${-c} ${-c}v${2 * c - h}z`;
@@ -17,7 +19,7 @@ const BUTTONS = {
 const badge = (id, x, y) => `<text id="${id}" x="${x}" y="${y}" class="badge"></text>`;
 
 document.body.innerHTML = `
-<svg id="pad" viewBox="32 36 1710 816" preserveAspectRatio="xMidYMid meet">
+<svg id="pad" viewBox="32 36 1710 816" preserveAspectRatio="none">
   <image href="${BG}" x="32" y="36" width="1710" height="816"/>
   <g id="bars"></g>
   <image id="knob" href="${KNOB}" x="718" y="410" width="138" height="66"/>
@@ -30,6 +32,7 @@ document.body.innerHTML = `
   ${badge('ammo', 1072, 418)}${badge('rockets', 1330, 418)}${badge('autoText', 1576, 418)}
   ${badge('boostText', 1072, 648)}${badge('flares', 1330, 648)}${badge('gearText', 1576, 648)}
   <rect x="770" y="134" width="230" height="10" rx="5" fill="#123047"/><rect id="armor" x="770" y="134" width="230" height="10" rx="5" fill="#35ff8a"/>
+  <g id="b-lock"><rect x="500" y="52" width="200" height="84" rx="20"/><text id="lockText" x="600" y="104" class="badge">🔓 LOCK</text></g>
   <text id="score" x="1090" y="838" class="badge"></text>
   <text id="state" x="887" y="182" class="badge"></text>
 </svg>
@@ -95,8 +98,7 @@ function point(e) {
   const r = pad.getBoundingClientRect(), turned = innerHeight > innerWidth;
   const w = turned ? r.height : r.width, h = turned ? r.width : r.height;
   const x = turned ? e.clientY - r.top : e.clientX - r.left, y = turned ? r.right - e.clientX : e.clientY - r.top;
-  const k = Math.min(w / 1710, h / 816);
-  return [32 + (x - (w - 1710 * k) / 2) / k, 36 + (y - (h - 816 * k) / 2) / k];
+  return [32 + x * 1710 / w, 36 + y * 816 / h]; // the picture is stretched to fill the screen
 }
 const HOLD = { 'b-fire': ['fire', true], 'b-missile': ['missile', true], 'b-flare': ['flare', true], 'b-boost': ['boost', true], 'b-rollL': ['roll', -1], 'b-rollR': ['roll', 1] };
 const held = new Map(); // pointerId -> what that finger is doing
@@ -134,12 +136,13 @@ const TAP = {
   'b-auto': () => toggle('auto'), 'b-gear': () => toggle('gear'),
   'b-camera': () => send({ type: 'camera' }), 'b-plane': () => send({ type: 'plane' }),
   'b-start': () => send({ type: !hud || hud.mode === 'menu' || hud.mode === 'over' ? 'start' : 'pause' }),
+  'b-lock': () => setLock(!locked),
   'b-team': () => openPanel('team'), 'b-setup': () => openPanel('setup'), 'b-wifi': () => openPanel('setup'),
 };
 
 pad.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  const at = point(e), id = e.target.id;
+  const at = point(e), id = e.target.closest('#b-lock') ? 'b-lock' : e.target.id;
   try { pad.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   if (Math.hypot(at[0] - 366, at[1] - 446) < 265) { held.set(e.pointerId, { stick: true }); moveStick(at); }
   else if (at[0] > 690 && at[0] < 885 && at[1] > 270 && at[1] < 705) { held.set(e.pointerId, { throttle: true }); moveThrottle(at); }
@@ -172,10 +175,24 @@ $('#close').onclick = () => { $('#panel').hidden = true; };
 $('#connect').onclick = () => { code = $('#code').value.trim().toUpperCase(); $('#panel').hidden = true; connect(); };
 $('#duo').onclick = () => { send({ type: 'duo' }); $('#panel').hidden = true; };
 $('#sense').oninput = (e) => { sense = Number(e.target.value); };
-$('#full').onclick = async () => {
-  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch { /* not supported on every phone */ }
+async function fullScreen() {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation.lock('landscape');
+  } catch { /* not supported on every phone (iPhone: use Add to Home Screen) */ }
   stayAwake();
-};
+}
+$('#full').onclick = fullScreen;
+addEventListener('pointerup', () => { if (!document.fullscreenElement) fullScreen(); });
+// lock: the screen stays in landscape and moving the phone does nothing
+function setLock(value) {
+  locked = value;
+  try { localStorage.setItem('jetstrike-lock', locked ? '1' : '0'); } catch { /* storage blocked */ }
+  if (locked && tilt) { tilt = false; input.x = input.y = 0; drawStick(); $('#tilt').textContent = 'TILT: OFF'; }
+  $('#b-lock').classList.toggle('on', locked);
+  $('#lockText').textContent = locked ? '🔒 LOCKED' : '🔓 LOCK';
+  $('#tilt').disabled = locked;
+}
 $('#tilt').onclick = async () => {
   if (!tilt && typeof globalThis.DeviceOrientationEvent?.requestPermission === 'function') {
     if (await DeviceOrientationEvent.requestPermission() !== 'granted') return state('TILT DENIED');
@@ -185,7 +202,7 @@ $('#tilt').onclick = async () => {
 };
 $('#centre').onclick = () => { zero = null; };
 addEventListener('deviceorientation', (e) => {
-  if (!tilt || e.beta === null || [...held.values()].some((h) => h.stick)) return;
+  if (locked || !tilt || e.beta === null || [...held.values()].some((h) => h.stick)) return;
   const angle = screen.orientation?.angle ?? window.orientation ?? 0;
   let roll = e.gamma, pitch = e.beta;
   if (angle === 90) { roll = e.beta; pitch = -e.gamma; }
@@ -218,5 +235,6 @@ setInterval(() => {
 }, 80);
 
 drawThrottle();
+setLock(locked);
 state('CONNECTING…');
 if (code) connect(); else openPanel('setup');

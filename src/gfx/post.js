@@ -53,9 +53,9 @@ void main(){
   // lateral chromatic aberration towards the corners
   vec2 ca=d*r2*(.0065+uDamage*.03);
   vec3 c=vec3(texture(uColor,vUv-ca).r, texture(uColor,vUv).g, texture(uColor,vUv+ca).b);
-  c+=texture(uBloom,vUv).rgb*.055;
-  c+=texture(uStreak,vUv).rgb*vec3(.18,.42,1.15)*.6;
-  c+=texture(uRays,vUv).rgb*.6*uSunOn;
+  c+=texture(uBloom,vUv).rgb*.035;
+  c+=texture(uStreak,vUv).rgb*vec3(.18,.42,1.15)*.15;
+  c+=texture(uRays,vUv).rgb*.22*uSunOn;
   // ghosts: stretched ovals mirrored through the centre, with a soft anamorphic flare line
   if(uSunOn>0.){
     float vis=uSunOn*clamp(texture(uRays,clamp(uSun,0.,1.)).r*1.4,0.,1.);
@@ -68,7 +68,7 @@ void main(){
       c+=mix(vec3(.3,.55,1.),vec3(1.,.55,.25),fract(k*.37))*ring*.035*vis;
     }
     vec2 q=(vUv-uSun)*asp;
-    c+=vec3(.25,.5,1.)*exp(-abs(q.y)*260.)*exp(-abs(q.x)*1.7)*.4*vis;
+    c+=vec3(.25,.5,1.)*exp(-abs(q.y)*260.)*exp(-abs(q.x)*1.7)*.08*vis;
   }
   c*=1.-.55*smoothstep(.16,.62,r2);
   c=aces(c*.78);
